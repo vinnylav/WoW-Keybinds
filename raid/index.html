@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Raid Night Planner</title>
+<meta name="description" content="Find a raid night that works for everyone. Each raider marks when they can play in their own timezone; the planner shows the overlap in yours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Same look as Keybind Atlas: dark leather panels, gold bevel, warcraftcn/ui button art (MIT, ../assets/wc). */
+:root {
+  --bg: #111318; --panel: #191c22; --panel-2: #20242c; --line: #333946;
+  --fg: #e8e4da; --muted: #8d929c; --accent: #e2b24c; --danger: #e0565b; --ok: #6cc28a; --maybe: #c9a13d;
+  --f-fantasy: "Cinzel", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font: 14px/1.45 var(--f-body);
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px));
+  min-height: 100vh;
+}
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button {
+  border: 6px solid transparent; border-radius: 0;
+  border-image: url("../assets/wc/tab-list.webp") 14 fill / 6px stretch;
+  background: none; color: #eadfc4; padding: 3px 10px; cursor: pointer; white-space: nowrap;
+  font-family: var(--f-fantasy); font-size: 12px; font-weight: 600; letter-spacing: .03em;
+}
+button:hover:not(:disabled) { filter: brightness(1.2); }
+button:active:not(:disabled) { filter: brightness(.8); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { border-image: url("../assets/wc/button-bg-sm.webp") 16 fill / 6px stretch; color: #fff; font-size: 13px; padding: 4px 14px; }
+button.ghost { border-image: none; border-color: transparent; color: var(--muted); }
+button.danger { color: #ff9b9b; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input[type=text], select, textarea {
+  border: 6px solid transparent; border-radius: 0;
+  border-image: url("../assets/wc/input-frame.webp") 16 fill / 6px stretch;
+  background: none; padding: 4px 6px; min-width: 0;
+}
+select option { background: var(--panel); }
+textarea { width: 100%; font-family: var(--f-mono); font-size: 12px; resize: vertical; }
+label.field { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+
+header {
+  position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-block: 10px;
+}
+.brand { font: 700 22px var(--f-fantasy); letter-spacing: .04em; margin: 0; }
+.brand span { color: var(--accent); }
+.brand .edition { font: 600 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: #1a1408; background: var(--accent); padding: 2px 7px; border-radius: 3px; vertical-align: 4px; margin-left: 6px; }
+.tabs { display: flex; gap: 4px; flex: 1 1 auto; }
+.tab { border: 0; border-image: none; background: none; padding: 8px 12px; font: 600 14px var(--f-fantasy); color: var(--muted); box-shadow: inset 0 -2px 0 transparent; }
+.tab:hover { color: var(--fg); filter: none; }
+.tab[aria-selected=true] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab .n { font: 500 11px var(--f-mono); color: var(--muted); margin-left: 4px; }
+
+main { display: grid; gap: 16px; padding-block: 18px; }
+.panel {
+  border: 1px solid #6b5426; border-radius: 6px; padding: 14px 16px; min-width: 0;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(226,178,76,.07), transparent 60%), linear-gradient(180deg, #221d17 0%, #17140f 100%);
+  box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px rgba(226,178,76,.18), 0 0 0 1px #000, 0 6px 18px rgba(0,0,0,.5);
+  display: grid; gap: 12px; align-content: start;
+}
+.panel h2 { font: 600 15px var(--f-fantasy); letter-spacing: .04em; color: #d9c79a; margin: 0; padding-bottom: 6px; border-bottom: 1px solid rgba(226,178,76,.18); }
+.hint { color: var(--muted); font-size: 13px; margin: 0; max-width: 70ch; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.end { align-items: end; }
+.split { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.seg { display: inline-flex; gap: 2px; }
+.seg button[aria-pressed=true] { filter: brightness(1.35); color: #fff; box-shadow: inset 0 -2px 0 var(--accent); }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; border: 1px solid rgba(0,0,0,.4); }
+.toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--panel-2); border: 1px solid #6b5426; padding: 8px 14px; border-radius: 6px; z-index: 30; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+
+/* ---- the week grid ---- */
+.week { display: grid; grid-template-columns: 54px repeat(7, minmax(34px, 1fr)); user-select: none; -webkit-user-select: none; background: #07080a; box-shadow: 0 0 0 2px #3a3122, 0 0 0 4px #0a0a0a; border-radius: 2px; }
+.week .dh { position: sticky; top: var(--hdr, 52px); z-index: 2; background: #0d0e12; text-align: center; font: 600 12px var(--f-fantasy); padding: 6px 2px; border-bottom: 1px solid var(--line); color: #d9c79a; }
+.week .dh small { display: block; font: 500 10px var(--f-body); color: var(--muted); }
+.week .corner { position: sticky; top: var(--hdr, 52px); z-index: 2; background: #0d0e12; border-bottom: 1px solid var(--line); }
+.week .tl { font: 500 10px var(--f-mono); color: var(--muted); text-align: right; padding-right: 6px; height: 13px; line-height: 13px; transform: translateY(-6px); touch-action: pan-y; }
+.cell { height: 13px; border-left: 1px solid #1d2028; background: transparent; touch-action: none; cursor: crosshair; position: relative; }
+.cell.h { border-top: 1px solid #262a33; }
+.cell.yes { background: var(--ok); }
+.cell.maybe { background: repeating-linear-gradient(135deg, var(--maybe) 0 3px, #8a6d22 3px 6px); }
+.cell.pv-yes { background: color-mix(in srgb, var(--ok) 60%, #000); }
+.cell.pv-maybe { background: color-mix(in srgb, var(--maybe) 55%, #000); }
+.cell.pv-none { background: #2a1416; }
+.week.heat .cell { cursor: pointer; touch-action: auto; }
+.week.heat .cell.all { box-shadow: inset 0 0 0 1px #ffe39a; }
+.week.heat .cell.pick { outline: 2px solid #fff; outline-offset: -1px; z-index: 1; }
+.week.heat .cell.win { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
+.week.heat .cell.win.win-top { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent), inset 0 2px 0 var(--accent); }
+.week.heat .cell.win.win-bot { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.week.heat .cell.win.win-top.win-bot { box-shadow: inset 0 0 0 2px var(--accent); }
+.now-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; z-index: 1; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); align-items: center; }
+.ramp { display: inline-flex; height: 10px; width: 120px; border-radius: 2px; overflow: hidden; vertical-align: -1px; margin: 0 4px; }
+.ramp i { flex: 1; }
+
+/* ---- roster and results ---- */
+.raider { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.raider .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.raider .meta { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.raider .acts { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 2px; }
+.raider .acts button { padding: 1px 6px; font-size: 11px; }
+.raider.off .nm, .raider.off .meta { opacity: .45; text-decoration: line-through; }
+.raider input[type=checkbox] { grid-row: 1 / span 2; accent-color: var(--accent); width: 16px; height: 16px; }
+.tag { font: 600 10px var(--f-body); letter-spacing: .06em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: rgba(255,255,255,.08); color: var(--muted); margin-left: 4px; vertical-align: 1px; }
+.tag.me { background: var(--accent); color: #1a1408; }
+.best { display: grid; gap: 6px; }
+.slot { text-align: left; display: grid; gap: 2px; padding: 6px 10px; border-image: none; border: 1px solid var(--line); border-radius: 4px; background: rgba(0,0,0,.25); font: 14px var(--f-body); color: var(--fg); white-space: normal; }
+.slot:hover { border-color: #6b5426; }
+.slot[aria-expanded=true] { border-color: var(--accent); background: rgba(226,178,76,.06); }
+.slot .when { font: 600 14px var(--f-fantasy); color: #eadfc4; }
+.slot .who { font-size: 12px; color: var(--muted); }
+.slot .score { font: 500 12px var(--f-mono); color: var(--ok); }
+.slot .score.part { color: var(--maybe); }
+.detail { display: grid; gap: 8px; font-size: 13px; }
+.detail h3 { margin: 0; font: 600 14px var(--f-fantasy); color: #d9c79a; }
+.detail table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.detail td, .detail th { text-align: left; padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,.06); }
+.detail th { color: var(--muted); font-weight: 500; }
+.names { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.names span { white-space: nowrap; }
+.st-yes { color: var(--ok); } .st-maybe { color: var(--maybe); } .st-no { color: #a46a6a; }
+.empty { color: var(--muted); font-size: 13px; padding: 10px; border: 1px dashed var(--line); border-radius: 4px; }
+.weeknav { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+
+dialog { color: var(--fg); max-width: min(620px, calc(100vw - 24px)); width: 100%; border: 1px solid #6b5426; border-radius: 6px; padding: 16px 18px;
+  background: linear-gradient(180deg, #221d17 0%, #17140f 100%); box-shadow: inset 0 0 0 2px rgba(226,178,76,.18), 0 10px 40px rgba(0,0,0,.7); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { font: 600 16px var(--f-fantasy); color: #d9c79a; margin: 0 0 10px; }
+dialog .grid { display: grid; gap: 10px; }
+.foot { margin: 24px 0 16px; font-size: 12px; color: var(--muted); opacity: .8; }
+.foot a { color: inherit; }
+/* ---- landing ---- */
+.hero { max-width: 760px; margin: 0 auto; width: 100%; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; color: var(--muted); }
+.steps b { color: var(--fg); font-weight: 600; }
+.recent a { color: var(--accent); text-decoration: none; font-family: var(--f-fantasy); font-weight: 600; }
+.recent a:hover { text-decoration: underline; }
+.recent li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.recent ul { list-style: none; margin: 0; padding: 0; }
+.banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-top: 12px; }
+.banner.err { background: color-mix(in srgb, var(--danger) 14%, var(--panel)); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.gname { font: 700 18px var(--f-fantasy); color: #eadfc4; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.sync { font-size: 12px; color: var(--muted); }
+.sync.bad { color: #ff9b9b; }
+@media (max-width: 700px) { header { position: static; } :root { --hdr: 0px !important; } .gname { max-width: 100%; } }
+</style>
+</head>
+<body>
+<header id="hdr">
+  <h1 class="brand"><a href="./" style="color:inherit;text-decoration:none">Raid Night <span>Planner</span></a></h1>
+  <p class="gname" id="gName" hidden></p>
+  <nav class="tabs" role="tablist" id="tabs" hidden>
+    <button class="tab" role="tab" data-tab="mine" aria-selected="true">My times</button>
+    <button class="tab" role="tab" data-tab="group" aria-selected="false">Raid overlap<span class="n" id="rosterCount"></span></button>
+  </nav>
+  <div class="row" id="hdrActions" hidden style="margin-left:auto">
+    <span class="sync" id="sync"></span>
+    <button id="btnUndo" class="ghost" title="Undo (Ctrl+Z)" aria-label="Undo">↶ Undo</button>
+    <button class="primary" id="btnInvite">Copy invite link</button>
+  </div>
+</header>
+<div id="banner"></div>
+
+<main>
+  <!-- ======== Landing ======== -->
+  <section id="viewHome" class="hero" hidden>
+    <div class="panel">
+      <h2>Find a raid night that works for everyone</h2>
+      <ol class="steps">
+        <li><b>Name your planner</b> (your guild or raid team) and you get a link for it.</li>
+        <li><b>Post the link</b> in your guild's Discord.</li>
+        <li><b>Everyone marks when they can raid</b> in their own local time. No accounts.</li>
+        <li><b>See the overlap</b> in your timezone, with the best nights ranked and who'd be missing.</li>
+      </ol>
+      <div class="row end">
+        <label class="field" style="flex:1 1 240px">Guild or team name<input type="text" id="newName" maxlength="40" placeholder="e.g. Ashen Vanguard, Tuesday team" autocomplete="off"></label>
+        <button class="primary" id="btnCreate">Create planner</button>
+      </div>
+      <p class="hint" id="createErr" style="color:#ff9b9b"></p>
+    </div>
+    <div class="panel recent" id="recentPanel" hidden style="margin-top:16px">
+      <h2>Your planners</h2>
+      <ul id="recent"></ul>
+    </div>
+  </section>
+
+  <section id="viewMsg" class="hero" hidden><div class="panel"><h2 id="msgTitle"></h2><p class="hint" id="msgText"></p><div><a href="./"><button>Make a new planner</button></a></div></div></section>
+
+  <!-- ======== My times ======== -->
+  <section id="viewMine" class="split" hidden>
+    <div class="panel">
+      <h2 id="mineTitle">When can you raid?</h2>
+      <div class="row end">
+        <label class="field">Character name<input type="text" id="meName" maxlength="24" placeholder="e.g. Thrallbane" autocomplete="off"></label>
+        <label class="field">Timezone<select id="meTz"></select></label>
+        <label class="field">Class<select id="meCls"></select></label>
+        <label class="field">Role<select id="meRole"><option value="0">Any</option><option value="1">Tank</option><option value="2">Healer</option><option value="3">DPS</option></select></label>
+      </div>
+      <div class="row">
+        <span class="seg" role="group" aria-label="Brush">
+          <button data-brush="1" aria-pressed="true"><span class="sw" style="background:var(--ok)"></span>Can raid</button>
+          <button data-brush="2" aria-pressed="false"><span class="sw" style="background:var(--maybe)"></span>If needed</button>
+          <button data-brush="0" aria-pressed="false"><span class="sw" style="background:#000"></span>Erase</button>
+        </span>
+        <span style="flex:1"></span>
+        <button id="btnCopyDay" title="Copy the first day's times onto every other day">Repeat first day</button>
+        <button id="btnClear" class="danger">Clear</button>
+      </div>
+      <p class="hint" id="mineHint">Drag across the grid to mark when you can raid, in <b>your own</b> local time. Starting a drag on a cell that's already marked erases instead. Everyone else sees these hours converted to their timezone.</p>
+      <div id="mineGrid"></div>
+    </div>
+    <div class="panel" style="position:sticky;top:calc(var(--hdr, 52px) + 12px)">
+      <h2>How it works</h2>
+      <p class="hint" id="saveState"></p>
+      <p class="hint">Times save to this planner as you go, and everyone with the link sees them live under <b>Raid overlap</b>. Change them any time.</p>
+      <p class="hint" id="mineSummary"></p>
+      <div id="ownerBox" hidden style="display:grid;gap:8px">
+        <h2>Editing for someone else</h2>
+        <p class="hint">You made this planner, so you can fill in times for people who won't use the tool, or fix anyone's.</p>
+        <select id="editWho"></select>
+        <button id="btnAddManual">+ Add a raider by hand</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== Group ======== -->
+  <section id="viewGroup" class="split" hidden>
+    <div class="panel">
+      <h2>Raid overlap</h2>
+      <div class="row end">
+        <label class="field">Show times in<select id="viewTz"></select></label>
+        <label class="field">Raid length<select id="raidLen"></select></label>
+        <label class="field">Week starts<select id="weekStart"><option value="0">Monday</option><option value="1">Tuesday (US reset)</option><option value="2">Wednesday (EU reset)</option><option value="6">Sunday</option></select></label>
+        <span class="weeknav"><button class="ghost" id="wkPrev" aria-label="Previous week">‹</button><span id="wkLabel"></span><button class="ghost" id="wkNext" aria-label="Next week">›</button></span>
+      </div>
+      <div class="legend" id="legend"></div>
+      <div id="groupGrid"></div>
+    </div>
+    <div class="panel" style="position:sticky;top:calc(var(--hdr, 52px) + 12px);max-height:calc(100vh - var(--hdr, 52px) - 24px);overflow:auto">
+      <div id="detail" class="detail"></div>
+      <h2>Best raid nights</h2>
+      <div id="best" class="best"></div>
+      <h2>Roster</h2>
+      <p class="hint">Untick someone to leave them out (bench, trial, alt). That only changes your view.</p>
+      <div id="roster"></div>
+      <div class="row" id="ownerRow" hidden><button id="btnRename" class="ghost">Rename planner</button></div>
+    </div>
+  </section>
+</main>
+<footer class="foot">Free and open source. No accounts: each browser gets an anonymous sign-in, so you can only change your own times (the planner's creator can edit anyone's). Times are worked out for the week shown, so daylight-saving changes are handled. · <a href="../">Keybind Atlas</a> · Not affiliated with Blizzard.</footer>
+
+<dialog id="dlgRename">
+  <h2>Rename planner</h2>
+  <div class="grid">
+    <input type="text" id="renameText" maxlength="40">
+    <div class="row"><span style="flex:1"></span><button class="ghost" data-close>Cancel</button><button class="primary" id="btnRenameGo">Save</button></div>
+  </div>
+</dialog>
+
+<script src="firebase-config.js"></script>
+<script>
+"use strict";
+/* ================= model =================
+   A raider's week is 336 half-hour slots in THEIR OWN timezone, Monday 00:00 first: "0" none, "1" can raid, "2" if needed.
+   Converting to a viewer's timezone happens against a real calendar week, so DST is right.
+   Storage: guilds/{gid} {name, owner, created}; guilds/{gid}/raiders/{rid} {name, tz, cls, role, a, u, uid}.
+   Your own row's id is your anonymous sign-in id; rows the planner's creator adds by hand start with "h_". */
+const SLOTS = 336, DAY = 48;
+const CLASSES = [["", "—", "#b9bcc4"], ["war", "Warrior", "#C69B6D"], ["pal", "Paladin", "#F48CBA"], ["hun", "Hunter", "#AAD372"], ["rog", "Rogue", "#FFF468"],
+  ["pri", "Priest", "#FFFFFF"], ["sha", "Shaman", "#0070DD"], ["mag", "Mage", "#3FC7EB"], ["wlk", "Warlock", "#8788EE"], ["dru", "Druid", "#FF7C0A"]];
+const ROLES = ["", "Tank", "Healer", "DPS"];
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const PREFS = "raid-planner:prefs";
+const BROWSER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const blank = () => "0".repeat(SLOTS);
+const params = new URLSearchParams(location.search);
+const GID = (params.get("g") || "").toLowerCase();
+
+const prefs = loadPrefs();
+function loadPrefs() {
+  let p = null; try { p = JSON.parse(localStorage.getItem(PREFS)); } catch {}
+  p = p && typeof p === "object" ? p : {};
+  return { raidLen: p.raidLen || 6, weekStart: p.weekStart ?? 1, viewTz: p.viewTz || "", recent: Array.isArray(p.recent) ? p.recent : [],
+    off: p.off && typeof p.off === "object" ? p.off : {}, profile: p.profile || {}, drafts: p.drafts && typeof p.drafts === "object" ? p.drafts : {} };
+}
+function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch {} }
+
+let backend = null, uid = "";
+const live = { guild: undefined, raiders: {}, error: "" };   // guild: undefined = loading, null = not found
+const ui = { tab: "mine", brush: 1, editing: "", weekOff: 0, pick: null, open: null };
+const hist = [];   // undo: [{rid, before}] where before is the row data or null
+
+const isOwner = () => !!live.guild && live.guild.owner === uid;
+const canEdit = rid => rid === uid || isOwner() || live.raiders[rid]?.uid === uid;
+const myRow = () => live.raiders[uid];
+const offList = () => prefs.off[GID] || [];
+// The grid on "My times" edits a stored row, or my draft until I've typed a name.
+function editRid() { return ui.editing && ui.editing !== uid && live.raiders[ui.editing] ? ui.editing : uid; }
+function editRow() {
+  const rid = editRid();
+  if (live.raiders[rid]) return fixRow(live.raiders[rid]);
+  const d = prefs.drafts[GID] || {}, pf = prefs.profile;
+  return fixRow({ name: d.name ?? pf.name ?? "", tz: d.tz || pf.tz || BROWSER_TZ, cls: d.cls ?? pf.cls ?? "", role: d.role ?? pf.role ?? 0, a: d.a, u: 0, uid });
+}
+function fixRow(r) {
+  return { name: String(r.name || "").slice(0, 24), tz: validTz(r.tz) ? r.tz : "UTC", cls: CLASSES.some(c => c[0] === r.cls) ? r.cls : "", role: Math.min(3, Math.max(0, +r.role || 0)),
+    a: typeof r.a === "string" && r.a.length === SLOTS && /^[012]+$/.test(r.a) ? r.a : blank(), u: +r.u || 0, uid: String(r.uid || "") };
+}
+function validTz(tz) { try { return !!tz && !!new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { return false; } }
+const myTz = () => live.raiders[uid] ? fixRow(live.raiders[uid]).tz : (prefs.drafts[GID]?.tz || prefs.profile.tz || BROWSER_TZ);
+const viewTz = () => validTz(prefs.viewTz) ? prefs.viewTz : myTz();
+
+// Write a row: optimistic locally, then to the backend. A row without a name stays a local draft.
+let pending = 0;
+async function writeRow(rid, row, undoable = true) {
+  row = fixRow({ ...row, u: Date.now() });
+  if (rid === uid) prefs.profile = { name: row.name, tz: row.tz, cls: row.cls, role: row.role };
+  if (!row.name.trim()) {
+    if (rid === uid) { prefs.drafts[GID] = row; savePrefs(); render(); } return;
+  }
+  if (undoable) { hist.push({ rid, before: live.raiders[rid] ? { ...live.raiders[rid] } : null }); if (hist.length > 60) hist.shift(); }
+  if (rid === uid) delete prefs.drafts[GID];
+  savePrefs();
+  live.raiders[rid] = row; render();
+  pending++; setSync();
+  try { await backend.save(GID, rid, row); }
+  catch (err) { toast("Couldn't save: " + niceErr(err)); }
+  finally { pending--; setSync(); }
+}
+async function deleteRow(rid, undoable = true) {
+  if (undoable && live.raiders[rid]) hist.push({ rid, before: { ...live.raiders[rid] } });
+  delete live.raiders[rid]; render();
+  try { await backend.del(GID, rid); } catch (err) { toast("Couldn't remove: " + niceErr(err)); }
+}
+function undo() {
+  const h = hist.pop(); if (!h) return;
+  if (h.before) writeRow(h.rid, h.before, false); else deleteRow(h.rid, false);
+}
+const niceErr = err => /permission/i.test(err?.code || err?.message || "") ? "you don't have permission to change that." : (err?.message || String(err));
+function setSync() {
+  const el = $("#sync"); if (!el) return;
+  el.className = "sync" + (live.error ? " bad" : "");
+  el.textContent = live.error ? "Offline" : pending ? "Saving…" : backend?.demo ? "Demo mode" : "Live";
+}
+
+/* ================= backends ================= */
+const FB_VERSION = "13.5.0";
+async function firebaseBackend(cfg) {
+  const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
+  const [{ initializeApp }, A, F] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js"), import(base + "firebase-firestore.js")]);
+  const app = initializeApp(cfg), auth = A.getAuth(app), db = F.getFirestore(app);
+  if (params.has("emu")) { A.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); F.connectFirestoreEmulator(db, "127.0.0.1", 8080); }
+  await auth.authStateReady();
+  if (!auth.currentUser) await A.signInAnonymously(auth);
+  const gdoc = gid => F.doc(db, "guilds", gid), rdoc = (gid, rid) => F.doc(db, "guilds", gid, "raiders", rid);
+  return {
+    uid: auth.currentUser.uid,
+    async createGuild(id, name) { await F.setDoc(gdoc(id), { name, owner: auth.currentUser.uid, created: F.serverTimestamp() }); },
+    watch(gid, onGuild, onRaiders, onError) {
+      const a = F.onSnapshot(gdoc(gid), s => onGuild(s.exists() ? s.data() : null), onError);
+      const b = F.onSnapshot(F.collection(db, "guilds", gid, "raiders"), qs => { const m = {}; qs.forEach(d => m[d.id] = d.data()); onRaiders(m); }, onError);
+      return () => { a(); b(); };
+    },
+    save: (gid, rid, row) => F.setDoc(rdoc(gid, rid), row),
+    del: (gid, rid) => F.deleteDoc(rdoc(gid, rid)),
+    rename: (gid, name) => F.updateDoc(gdoc(gid), { name }),
+  };
+}
+// Demo mode: same interface, stored in this browser only (other tabs see changes).
+function localBackend() {
+  const K = "raid-planner:demo";
+  const read = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch { return {}; } };
+  const write = d => localStorage.setItem(K, JSON.stringify(d));
+  let id = localStorage.getItem(K + ":uid");
+  if (!id) { id = "demo" + rand(10); localStorage.setItem(K + ":uid", id); }
+  const subs = new Set(), fire = () => subs.forEach(f => f());
+  addEventListener("storage", e => { if (e.key === K) fire(); });
+  return {
+    demo: true, uid: id,
+    async createGuild(gid, name) { const d = read(); d[gid] = { guild: { name, owner: id }, raiders: {} }; write(d); },
+    watch(gid, onGuild, onRaiders) {
+      const f = () => { const g = read()[gid]; onGuild(g ? g.guild : null); onRaiders(g ? structuredClone(g.raiders) : {}); };
+      subs.add(f); setTimeout(f); return () => subs.delete(f);
+    },
+    async save(gid, rid, row) { const d = read(); if (!d[gid]) throw new Error("planner not found"); d[gid].raiders[rid] = row; write(d); },
+    async del(gid, rid) { const d = read(); delete d[gid]?.raiders[rid]; write(d); },
+    async rename(gid, name) { const d = read(); d[gid].guild.name = name; write(d); fire(); },
+  };
+}
+function rand(n) { const c = "abcdefghijkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map(x => c[x % c.length]).join(""); }
+const slugify = s => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+
+/* ================= time ================= */
+const fmtCache = new Map();
+function parts(t, tz) {
+  let f = fmtCache.get(tz);
+  if (!f) fmtCache.set(tz, f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short" }));
+  const o = {}; for (const p of f.formatToParts(t)) o[p.type] = p.value; return o;
+}
+const WD = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+function offsetMin(t, tz) { const p = parts(t, tz); return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(t / 60000) * 60000) / 60000; }
+// UTC ms of a wall-clock time in tz (day and minutes may overflow; Date.UTC normalises).
+function zoned(y, m0, d, min, tz) {
+  const guess = Date.UTC(y, m0, d, 0, min);
+  let t = guess - offsetMin(guess, tz) * 60000;
+  t = guess - offsetMin(t, tz) * 60000;
+  return t;
+}
+// The first day (as a plain calendar date) of the week being viewed, in the viewer's timezone; weeks start on prefs.weekStart.
+function refStart() {
+  const p = parts(Date.now(), viewTz()), ws = +prefs.weekStart;
+  const d = new Date(Date.UTC(+p.year, +p.month - 1, +p.day - ((WD[p.weekday] - ws + 7) % 7) + ui.weekOff * 7));
+  return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+}
+// Calendar day (offset from the week's first day) of weekday dow (Monday = 0).
+const dayOff = dow => (dow - +prefs.weekStart + 7) % 7;
+function slotOf(t, tz) { const p = parts(t, tz); return WD[p.weekday] * DAY + (+p.hour % 24) * 2 + Math.floor(+p.minute / 30); }
+// A raider's week, converted to the viewer's slots for the reference week.
+function convert(r, vtz, mon) {
+  const out = new Uint8Array(SLOTS);
+  if (!/[12]/.test(r.a)) return out;
+  if (r.tz === vtz) { for (let i = 0; i < SLOTS; i++) out[i] = +r.a[i]; return out; }
+  for (let i = 0; i < SLOTS; i++) {
+    const v = +r.a[i]; if (!v) continue;
+    const t = zoned(mon[0], mon[1], mon[2] + dayOff(Math.floor(i / DAY)), (i % DAY) * 30, r.tz);
+    const j = slotOf(t, vtz); if (v > out[j]) out[j] = v;
+    const j2 = slotOf(t + 29 * 60000, vtz); if (j2 !== j && v > out[j2]) out[j2] = v;   // :15/:45 offset zones
+  }
+  return out;
+}
+const hm = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+const hOnly = new Intl.DateTimeFormat(undefined, { hour: "numeric", timeZone: "UTC" });
+const slotTime = s => hm.format(Date.UTC(2026, 0, 5, 0, (s % DAY) * 30));
+const hourLabel = h => hOnly.format(Date.UTC(2026, 0, 5, h)).replace(/\s?(AM|PM)$/i, m => m.trim()[0].toLowerCase());
+function tzLabel(tz) {
+  const o = offsetMin(Date.now(), tz), a = Math.abs(o);
+  return `(UTC${o < 0 ? "−" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}) ${tz.replace(/_/g, " ")}`;
+}
+let TZS = null;
+function tzOptions(sel) {
+  if (!TZS) {
+    let list = []; try { list = Intl.supportedValuesOf("timeZone"); } catch {}
+    if (!list.includes("UTC")) list.push("UTC");
+    TZS = list.map(z => [offsetMin(Date.now(), z), z]).sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+  }
+  const all = TZS.some(([, z]) => z === sel) ? TZS : [[offsetMin(Date.now(), sel), sel], ...TZS];
+  return all.map(([, z]) => `<option value="${esc(z)}"${z === sel ? " selected" : ""}>${esc(tzLabel(z))}</option>`).join("");
+}
+const localAt = (t, tz) => new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" }).format(t);
+const localHm = (t, tz) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(t);
+
+/* ================= helpers ================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clsOf = r => CLASSES.find(c => c[0] === r.cls) || CLASSES[0];
+const nameHtml = r => `<span style="color:${clsOf(r)[2]}">${esc(r.name)}</span>`;
+let toastTimer;
+function toast(msg, action) {
+  document.querySelector(".toast")?.remove(); clearTimeout(toastTimer);
+  const el = document.createElement("div"); el.className = "toast"; el.setAttribute("role", "status"); el.textContent = msg;
+  if (action) { const b = document.createElement("button"); b.textContent = action[0]; b.onclick = () => { action[1](); el.remove(); }; el.append(b); }
+  document.body.append(el); toastTimer = setTimeout(() => el.remove(), 5000);
+}
+const dayOrder = () => [0, 1, 2, 3, 4, 5, 6].map(i => (i + +prefs.weekStart) % 7);
+const rosterList = () => Object.entries(live.raiders).map(([rid, r]) => ({ rid, ...fixRow(r) })).sort((a, b) => a.name.localeCompare(b.name));
+
+/* ================= week grid ================= */
+// cellFn(slot) -> [className, style, title]
+function weekGrid(kind, cellFn, dayLabels) {
+  const order = dayOrder();
+  let h = `<div class="week ${kind}"><div class="corner"></div>`;
+  for (const d of order) h += `<div class="dh">${DAYS[d].slice(0, 3)}${dayLabels ? `<small>${dayLabels[d]}</small>` : ""}</div>`;
+  for (let s = 0; s < DAY; s++) {
+    h += `<div class="tl">${s % 2 === 0 && s ? hourLabel(s / 2) : ""}</div>`;
+    for (const d of order) {
+      const i = d * DAY + s, [c, st, ti] = cellFn(i);
+      h += `<div class="cell ${s % 2 === 0 ? "h" : ""} ${c}" data-i="${i}"${st ? ` style="${st}"` : ""}${ti ? ` title="${esc(ti)}"` : ""}></div>`;
+    }
+  }
+  return h + "</div>";
+}
+
+/* ---- painting ---- */
+let drag = null;
+function cellAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.classList.contains("cell") && el.closest("#mineGrid") ? el : null; }
+function rectSlots(a, b) {
+  const order = dayOrder(), ca = order.indexOf(Math.floor(a / DAY)), cb = order.indexOf(Math.floor(b / DAY));
+  const sa = a % DAY, sb = b % DAY, out = [];
+  for (let c = Math.min(ca, cb); c <= Math.max(ca, cb); c++) for (let s = Math.min(sa, sb); s <= Math.max(sa, sb); s++) out.push(order[c] * DAY + s);
+  return out;
+}
+function previewDrag() {
+  document.querySelectorAll("#mineGrid .cell[class*=pv-]").forEach(c => c.classList.remove("pv-yes", "pv-maybe", "pv-none"));
+  if (!drag) return;
+  const cls = ["pv-none", "pv-yes", "pv-maybe"][drag.val];
+  for (const i of rectSlots(drag.from, drag.to)) document.querySelector(`#mineGrid .cell[data-i="${i}"]`)?.classList.add(cls);
+}
+$("#mineGrid").addEventListener("pointerdown", e => {
+  const c = e.target.closest(".cell"); if (!c || e.button > 0) return;
+  e.preventDefault();
+  const i = +c.dataset.i, cur = +editRow().a[i];
+  drag = { from: i, to: i, val: cur === ui.brush && ui.brush ? 0 : ui.brush };
+  $("#mineGrid").setPointerCapture(e.pointerId); previewDrag();
+});
+$("#mineGrid").addEventListener("pointermove", e => {
+  if (!drag) return; const c = cellAt(e.clientX, e.clientY);
+  if (c && +c.dataset.i !== drag.to) { drag.to = +c.dataset.i; previewDrag(); }
+});
+function endDrag(commit) {
+  if (!drag) return; const d = drag; drag = null;
+  if (!commit) return previewDrag();
+  const r = editRow(), a = r.a.split("");
+  for (const i of rectSlots(d.from, d.to)) a[i] = String(d.val);
+  writeRow(editRid(), { ...r, a: a.join("") });
+}
+$("#mineGrid").addEventListener("pointerup", () => endDrag(true));
+$("#mineGrid").addEventListener("pointercancel", () => endDrag(false));
+
+/* ================= render ================= */
+function show(view) { for (const v of ["Home", "Msg", "Mine", "Group"]) $("#view" + v).hidden = v !== view; }
+function render() {
+  const inGuild = !!GID && !!live.guild;
+  $("#tabs").hidden = $("#hdrActions").hidden = $("#gName").hidden = !inGuild;
+  document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+  if (!GID) return renderHome();
+  if (live.guild === undefined) { show("Msg"); $("#msgTitle").textContent = "Loading…"; $("#msgText").textContent = ""; $("#viewMsg a").hidden = true; return; }
+  if (live.guild === null) {
+    show("Msg"); $("#viewMsg a").hidden = false;
+    $("#msgTitle").textContent = "Planner not found";
+    $("#msgText").textContent = live.error ? "Couldn't reach the planner: " + live.error : "This link doesn't match any planner. Check that the whole link was copied.";
+    return;
+  }
+  $("#gName").textContent = live.guild.name; document.title = live.guild.name + " · Raid Night Planner";
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === ui.tab));
+  $("#rosterCount").textContent = rosterList().length || "";
+  $("#btnUndo").disabled = !hist.length;
+  setSync();
+  if (ui.tab === "mine") { show("Mine"); renderMine(); } else { show("Group"); renderGroup(); }
+}
+
+function renderHome() {
+  show("Home"); document.title = "Raid Night Planner";
+  const rec = prefs.recent;
+  $("#recentPanel").hidden = !rec.length;
+  $("#recent").innerHTML = rec.map(r => `<li><a href="?g=${encodeURIComponent(r.id)}${params.has("emu") ? "&emu" : ""}">${esc(r.name)}</a><span class="hint">${r.owner ? "you made this" : ""}</span></li>`).join("");
+}
+
+function renderMine() {
+  $("#btnCopyDay").textContent = `Repeat ${DAYS[dayOrder()[0]].slice(0, 3)} every day`;
+  if (ui.editing && (!live.raiders[ui.editing] || !canEdit(ui.editing))) ui.editing = "";
+  const r = editRow(), mine = editRid() === uid;
+  $("#mineTitle").textContent = mine ? "When can you raid?" : `When can ${r.name} raid?`;
+  if (document.activeElement !== $("#meName")) $("#meName").value = r.name;
+  $("#meCls").innerHTML = CLASSES.map(([k, n]) => `<option value="${k}"${k === r.cls ? " selected" : ""}>${n}</option>`).join("");
+  $("#meRole").value = String(r.role);
+  $("#meTz").innerHTML = tzOptions(r.tz);
+  document.querySelectorAll("[data-brush]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.brush === ui.brush));
+  $("#mineGrid").innerHTML = weekGrid("paint", i => [["", "yes", "maybe"][+r.a[i]]]);
+  const yes = (r.a.match(/1/g) || []).length / 2, maybe = (r.a.match(/2/g) || []).length / 2;
+  $("#mineSummary").innerHTML = yes || maybe ? `Marked: <b>${yes} h</b> can raid${maybe ? `, <b>${maybe} h</b> if needed` : ""}.` : "";
+  const saved = !!live.raiders[editRid()];
+  $("#saveState").innerHTML = saved ? `<span class="st-yes">✓ Saved to “${esc(live.guild.name)}”.</span>`
+    : `<b>Type your character name</b> to join this planner, then mark your times.`;
+  $("#ownerBox").hidden = !isOwner();
+  if (isOwner()) {
+    const opts = [`<option value="">${esc(myRow()?.name || "Me")} (you)</option>`];
+    for (const x of rosterList()) if (x.rid !== uid) opts.push(`<option value="${esc(x.rid)}"${x.rid === ui.editing ? " selected" : ""}>${esc(x.name)}</option>`);
+    $("#editWho").innerHTML = opts.join("");
+  }
+}
+
+function groupData() {
+  const vtz = viewTz(), mon = refStart(), off = offList();
+  const people = rosterList().filter(r => !off.includes(r.rid)).map(r => ({ r, v: convert(r, vtz, mon) }));
+  return { vtz, mon, people };
+}
+function renderGroup() {
+  $("#viewTz").innerHTML = tzOptions(viewTz());
+  $("#raidLen").innerHTML = [2, 3, 4, 5, 6, 7, 8, 10, 12].map(n => `<option value="${n}"${n === +prefs.raidLen ? " selected" : ""}>${n / 2} hours</option>`).join("");
+  $("#weekStart").value = String(prefs.weekStart);
+  const { vtz, mon, people } = groupData(), n = people.length, L = +prefs.raidLen;
+  const md = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  $("#wkLabel").textContent = ui.weekOff === 0 ? "This week" : `Week of ${md.format(Date.UTC(mon[0], mon[1], mon[2]))}`;
+  const dayLabels = DAYS.map((_, d) => md.format(Date.UTC(mon[0], mon[1], mon[2] + dayOff(d))));
+
+  const yes = new Uint8Array(SLOTS), maybe = new Uint8Array(SLOTS);
+  for (const p of people) for (let i = 0; i < SLOTS; i++) { if (p.v[i] === 1) yes[i]++; else if (p.v[i] === 2) maybe[i]++; }
+  const best = bestWindows(people, L);
+  const openW = best.find(b => b.key === ui.open);
+  if (!openW) ui.open = null;
+  const win = new Set(); let winTop = -1, winBot = -1;
+  if (openW) { for (let k = 0; k < L; k++) win.add((openW.start + k) % SLOTS); winTop = openW.start; winBot = (openW.start + L - 1) % SLOTS; }
+
+  const ramp = f => f <= 0 ? "" : `background:color-mix(in srgb, var(--ok) ${Math.round(18 + f * 82)}%, #07080a)`;
+  $("#groupGrid").innerHTML = n ? weekGrid("heat", i => {
+    const f = (yes[i] + maybe[i] * 0.5) / n, c = [];
+    if (yes[i] === n) c.push("all"); if (ui.pick === i) c.push("pick");
+    if (win.has(i)) { c.push("win"); if (i === winTop) c.push("win-top"); if (i === winBot) c.push("win-bot"); }
+    return [c.join(" "), ramp(f), `${DAYS[Math.floor(i / DAY)].slice(0, 3)} ${slotTime(i)}: ${yes[i]} can${maybe[i] ? `, ${maybe[i]} if needed` : ""} of ${n}`];
+  }, dayLabels) : `<p class="empty">Nobody has marked any times yet. Fill in yours under <b>My times</b>, then post the invite link to your raid.</p>`;
+  $("#legend").innerHTML = n ? `<span>Nobody<span class="ramp">${[0, .25, .5, .75, 1].map(f => `<i style="${ramp(f) || "background:#07080a"}"></i>`).join("")}</span>everyone</span><span><span class="sw" style="box-shadow:inset 0 0 0 1px #ffe39a;background:var(--ok)"></span>all ${n} can raid</span><span>Shown in ${esc(tzLabel(vtz))}. Click a cell to see who.</span>` : "";
+
+  if (n && ui.weekOff === 0) {
+    const t = Date.now(), p = parts(t, vtz), cell = document.querySelector(`#groupGrid .cell[data-i="${slotOf(t, vtz)}"]`);
+    if (cell) { const l = document.createElement("div"); l.className = "now-line"; l.style.top = ((+p.minute % 30) / 30 * 100) + "%"; l.title = "Now"; cell.append(l); }
+  }
+
+  let det = "";
+  if (openW) det = windowDetail(openW, people, vtz, mon);
+  else if (ui.pick != null && n) {
+    const i = ui.pick, st = k => people.filter(p => p.v[i] === k).map(p => p.r);
+    det = `<h3>${DAYS[Math.floor(i / DAY)]} ${slotTime(i)}–${slotTime(i + 1)}</h3>
+      <div><b class="st-yes">Can raid (${st(1).length})</b><div class="names">${st(1).map(nameHtml).join("") || "<span>—</span>"}</div></div>
+      ${st(2).length ? `<div><b class="st-maybe">If needed (${st(2).length})</b><div class="names">${st(2).map(nameHtml).join("")}</div></div>` : ""}
+      ${st(0).length ? `<div><b class="st-no">Can't (${st(0).length})</b><div class="names">${st(0).map(nameHtml).join("")}</div></div>` : ""}`;
+  }
+  $("#detail").innerHTML = det; $("#detail").hidden = !det;
+
+  $("#best").innerHTML = !n ? `<p class="hint">Once people mark their times, the best nights show up here.</p>` : best.length ? best.slice(0, 8).map(b => `
+    <button class="slot" data-win="${b.key}" aria-expanded="${b.key === ui.open}">
+      <span class="when">${esc(windowLabel(b))}</span>
+      <span class="score ${b.yes.length === n ? "" : "part"}">${b.yes.length} of ${n} can raid${b.maybe.length ? ` · +${b.maybe.length} if needed` : ""}${roleLine(b.yes)}</span>
+      ${b.miss.length ? `<span class="who">Missing: ${b.miss.map(r => esc(r.name)).join(", ")}</span>` : ""}</button>`).join("")
+    : `<p class="hint">No ${L / 2}-hour stretch has anyone free the whole time. Try a shorter raid length.</p>`;
+
+  const off = offList();
+  $("#roster").innerHTML = rosterList().length ? rosterList().map(r => {
+    const isOff = off.includes(r.rid), cl = clsOf(r), h = (r.a.match(/1/g) || []).length / 2;
+    return `<div class="raider ${isOff ? "off" : ""}">
+      <input type="checkbox" data-inc="${esc(r.rid)}" ${isOff ? "" : "checked"} aria-label="Count ${esc(r.name)}">
+      <span class="nm">${nameHtml(r)}${r.rid === uid ? '<span class="tag me">you</span>' : ""}${r.role ? `<span class="tag">${ROLES[r.role]}</span>` : ""}</span>
+      <span class="meta">${cl[0] ? cl[1] + " · " : ""}${esc(r.tz.replace(/_/g, " "))} · their time now ${esc(localAt(Date.now(), r.tz))} · ${h} h</span>
+      <span class="acts">${canEdit(r.rid) ? `<button data-edit="${esc(r.rid)}">Edit</button><button class="danger" data-del="${esc(r.rid)}" aria-label="Remove ${esc(r.name)}">✕</button>` : ""}</span>
+    </div>`;
+  }).join("") : `<p class="hint">Nobody yet.</p>`;
+  $("#ownerRow").hidden = !isOwner();
+}
+function roleLine(rs) {
+  const c = [0, 0, 0, 0]; rs.forEach(r => c[r.role]++);
+  return c[1] || c[2] || c[3] ? ` · ${[c[1] && c[1] + " tank", c[2] && c[2] + " heal", c[3] && c[3] + " dps"].filter(Boolean).join(", ")}` : "";
+}
+// For each start slot: who is free the whole raid. Neighbouring starts with the same people merge into one "start between" range.
+function bestWindows(people, L) {
+  if (!people.length) return [];
+  const res = [];
+  for (let s = 0; s < SLOTS; s++) {
+    const yes = [], maybe = [], miss = [];
+    for (const p of people) {
+      let all1 = true, ok = true;
+      for (let k = 0; k < L; k++) { const v = p.v[(s + k) % SLOTS]; if (!v) { ok = false; break; } if (v !== 1) all1 = false; }
+      (ok ? (all1 ? yes : maybe) : miss).push(p.r);
+    }
+    if (yes.length + maybe.length) res.push({ start: s, yes, maybe, miss, sig: yes.map(r => r.rid).join() + "|" + maybe.map(r => r.rid).join() });
+  }
+  const runs = [];
+  for (const w of res) {
+    const last = runs[runs.length - 1];
+    if (last && last.sig === w.sig && last.start + last.len === w.start) last.len++;
+    else runs.push({ ...w, len: 1 });
+  }
+  if (runs.length > 1) { const a = runs[0], z = runs[runs.length - 1]; if (a.start === 0 && a.sig === z.sig && z.start + z.len === SLOTS) { z.len += a.len; runs.shift(); } }
+  for (const r of runs) { r.key = r.start + ":" + r.len + ":" + L; r.L = L; }
+  runs.sort((a, b) => b.yes.length - a.yes.length || b.maybe.length - a.maybe.length || b.len - a.len || a.start - b.start);
+  // Drop a window that overlaps a better one already listed and only loses people from it.
+  const near = (a, b) => { const d = (b.start - a.start + SLOTS) % SLOTS; return d < a.len + L || (SLOTS - d) < b.len + L; };
+  const sub = (x, y) => x.every(r => y.includes(r));
+  const out = [];
+  for (const r of runs) {
+    if (!r.yes.length) continue;
+    if (out.some(o => near(o, r) && sub(r.yes, o.yes.concat(o.maybe)) && sub(r.yes.concat(r.maybe), o.yes.concat(o.maybe)))) continue;
+    out.push(r);
+  }
+  return out;
+}
+function windowLabel(b) {
+  const d = DAYS[Math.floor(b.start / DAY)];
+  if (b.len === 1) return `${d} ${slotTime(b.start)} – ${slotTime(b.start + b.L)}`;
+  return `${d}, start ${slotTime(b.start)}–${slotTime(b.start + b.len - 1)} (${b.L / 2} h)`;
+}
+function windowDetail(b, people, vtz, mon) {
+  const t = zoned(mon[0], mon[1], mon[2] + dayOff(Math.floor(b.start / DAY)), (b.start % DAY) * 30, vtz);
+  const statusOf = r => b.yes.includes(r) ? ["Can raid", "st-yes"] : b.maybe.includes(r) ? ["If needed", "st-maybe"] : ["Can't", "st-no"];
+  const rows = people.map(p => p.r).sort((x, y) => offsetMin(t, x.tz) - offsetMin(t, y.tz) || x.name.localeCompare(y.name)).map(r => {
+    const [s, c] = statusOf(r);
+    return `<tr><td>${nameHtml(r)}</td><td>${esc(localAt(t, r.tz))} – ${esc(localHm(t + b.L * 1800000, r.tz))}</td><td class="${c}">${s}</td></tr>`;
+  }).join("");
+  return `<h3>${esc(windowLabel(b))}</h3>
+    <p class="hint">${b.len > 1 ? "Any start in this range works for the same people. " : ""}The ${b.len > 1 ? "earliest start" : "raid"} in each raider's own time:</p>
+    <table><tr><th>Raider</th><th>Their time</th><th></th></tr>${rows}</table>`;
+}
+
+/* ================= events ================= */
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => { ui.tab = t.dataset.tab; render(); });
+document.querySelectorAll("[data-brush]").forEach(b => b.onclick = () => { ui.brush = +b.dataset.brush; render(); });
+$("#btnUndo").onclick = undo;
+document.addEventListener("keydown", e => {
+  if (!GID || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || e.target.matches("input,textarea,select")) return;
+  e.preventDefault(); undo();
+});
+document.querySelectorAll("dialog [data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+$("#btnCreate").onclick = async () => {
+  const name = $("#newName").value.trim().slice(0, 40);
+  if (!name) { $("#createErr").textContent = "Give your planner a name first."; $("#newName").focus(); return; }
+  if (!backend) { $("#createErr").textContent = "Still connecting… try again in a moment."; return; }
+  $("#btnCreate").disabled = true; $("#createErr").textContent = "";
+  const id = (slugify(name) || "raid") + "-" + rand(6);
+  try {
+    await backend.createGuild(id, name);
+    prefs.recent = [{ id, name, owner: true }, ...prefs.recent.filter(r => r.id !== id)].slice(0, 12); savePrefs();
+    location.search = "?g=" + id + (params.has("emu") ? "&emu" : "");
+  } catch (err) { $("#createErr").textContent = "Couldn't create it: " + niceErr(err); $("#btnCreate").disabled = false; }
+};
+$("#newName").addEventListener("keydown", e => { if (e.key === "Enter") $("#btnCreate").click(); });
+$("#btnInvite").onclick = async () => {
+  const url = location.origin + location.pathname + "?g=" + GID;
+  try { await navigator.clipboard.writeText(url); toast("Invite link copied. Post it in your guild's Discord."); }
+  catch { prompt("Copy this link:", url); }
+};
+
+$("#meName").addEventListener("change", () => {
+  const name = $("#meName").value.trim().slice(0, 24), rid = editRid(), r = editRow();
+  if (!name && live.raiders[rid]) { $("#meName").value = r.name; return; }
+  const clash = rosterList().find(x => x.rid !== rid && x.name.toLowerCase() === name.toLowerCase());
+  if (clash && rid === uid && !live.raiders[uid]) toast(`There's already a ${clash.name} here. If that's you from another device, ask the planner's creator to remove the old one.`);
+  writeRow(rid, { ...r, name });
+});
+for (const [sel, key, cast] of [["#meTz", "tz", String], ["#meCls", "cls", String], ["#meRole", "role", Number]])
+  $(sel).addEventListener("change", e => writeRow(editRid(), { ...editRow(), [key]: cast(e.target.value) }));
+$("#editWho").onchange = e => { ui.editing = e.target.value; render(); };
+$("#btnClear").onclick = () => { const r = editRow(); if (!/[12]/.test(r.a)) return; writeRow(editRid(), { ...r, a: blank() }); toast("Cleared.", ["Undo", undo]); };
+$("#btnCopyDay").onclick = () => {
+  const r = editRow(), d0 = dayOrder()[0], day = r.a.slice(d0 * DAY, d0 * DAY + DAY);
+  writeRow(editRid(), { ...r, a: day.repeat(7) }); toast(`Copied ${DAYS[d0]} onto every day.`, ["Undo", undo]);
+};
+$("#btnAddManual").onclick = () => {
+  const name = prompt("Raider's character name:"); if (!name || !name.trim()) return;
+  const rid = "h_" + rand(12);
+  writeRow(rid, { name: name.trim(), tz: myTz(), cls: "", role: 0, a: blank(), uid });
+  ui.editing = rid; render();
+  toast(`Added ${name.trim()}. Set their timezone and mark their times.`);
+};
+$("#btnRename").onclick = () => { $("#renameText").value = live.guild.name; $("#dlgRename").showModal(); };
+$("#btnRenameGo").onclick = async () => {
+  const name = $("#renameText").value.trim().slice(0, 40); if (!name) return;
+  $("#dlgRename").close();
+  try { await backend.rename(GID, name); } catch (err) { toast("Couldn't rename: " + niceErr(err)); }
+};
+$("#viewTz").onchange = e => { prefs.viewTz = e.target.value === myTz() ? "" : e.target.value; savePrefs(); render(); };
+$("#raidLen").onchange = e => { prefs.raidLen = +e.target.value; ui.open = null; savePrefs(); render(); };
+$("#weekStart").onchange = e => { prefs.weekStart = +e.target.value; savePrefs(); render(); };
+$("#wkPrev").onclick = () => { ui.weekOff--; render(); };
+$("#wkNext").onclick = () => { ui.weekOff++; render(); };
+$("#groupGrid").addEventListener("click", e => { const c = e.target.closest(".cell"); if (!c) return; const i = +c.dataset.i; ui.pick = ui.pick === i ? null : i; ui.open = null; render(); });
+$("#best").addEventListener("click", e => { const b = e.target.closest("[data-win]"); if (!b) return; ui.open = ui.open === b.dataset.win ? null : b.dataset.win; ui.pick = null; render(); });
+$("#roster").addEventListener("change", e => {
+  const id = e.target.dataset.inc; if (id == null) return;
+  const off = offList(); prefs.off[GID] = e.target.checked ? off.filter(x => x !== id) : [...off, id]; ui.open = null; savePrefs(); render();
+});
+$("#roster").addEventListener("click", e => {
+  const ed = e.target.closest("[data-edit]"), del = e.target.closest("[data-del]");
+  if (ed) { ui.editing = ed.dataset.edit === uid ? "" : ed.dataset.edit; ui.tab = "mine"; render(); scrollTo(0, 0); }
+  if (del) { const r = live.raiders[del.dataset.del]; deleteRow(del.dataset.del); toast(`Removed ${r?.name || "raider"}.`, ["Undo", undo]); }
+});
+addEventListener("resize", () => document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px"));
+// Keep "their time now" and the now line fresh.
+setInterval(() => { if (GID && live.guild && ui.tab === "group" && !drag) render(); }, 60000);
+
+/* ================= start ================= */
+(async function start() {
+  const cfg = window.RAID_FIREBASE;
+  if (!cfg) $("#banner").innerHTML = `<div class="banner"><b>Demo mode.</b> This copy isn't connected to a database yet, so planners only live in this browser. See <code>raid/README.md</code> to connect Firebase.</div>`;
+  render();
+  try { backend = cfg ? await firebaseBackend(cfg) : localBackend(); }
+  catch (err) {
+    $("#banner").innerHTML = `<div class="banner err">Couldn't connect to the planner database: ${esc(niceErr(err))}. Check your connection and reload.</div>`;
+    live.guild = null; live.error = niceErr(err); render(); return;
+  }
+  uid = backend.uid;
+  if (!GID) return render();
+  if (!/^[a-z0-9-]{3,48}$/.test(GID)) { live.guild = null; return render(); }
+  backend.watch(GID, g => {
+    live.guild = g;
+    if (g) { prefs.recent = [{ id: GID, name: g.name, owner: g.owner === uid }, ...prefs.recent.filter(r => r.id !== GID)].slice(0, 12); savePrefs(); }
+    if (!drag) render();
+  }, m => {
+    live.raiders = m; live.error = "";
+    // Nobody marked yet? Start new visitors on their own grid; returning ones on the overlap.
+    if (!start.tabSet) { start.tabSet = true; ui.tab = m[uid] && Object.keys(m).length > 1 ? "group" : "mine"; }
+    if (!drag) render();
+  }, err => { live.error = niceErr(err); if (live.guild === undefined) live.guild = null; render(); });
+})();
+</script>
+</body>
+</html>

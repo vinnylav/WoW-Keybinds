@@ -1,0 +1,55 @@
+rules_version = '2';
+// Security rules for Raid Night Planner. Paste this whole file into
+// Firebase console > Firestore Database > Rules, then Publish.
+//
+// - Anyone with a planner's link can read it (no one can list all planners).
+// - Each browser signs in anonymously; a raider can only write their own row.
+// - Whoever created a planner can rename it and edit or remove any row in it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function goodName(n) { return n is string && n.size() > 0 && n.size() <= 40; }
+
+    match /guilds/{gid} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn()
+        && gid.matches('^[a-z0-9-]{3,48}$')
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'created'])
+        && request.resource.data.owner == request.auth.uid
+        && goodName(request.resource.data.name);
+      allow update: if signedIn()
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && goodName(request.resource.data.name);
+      allow delete: if false;
+
+      function guild() { return get(/databases/$(database)/documents/guilds/$(gid)); }
+      function isOwner() { return guild().data.owner == request.auth.uid; }
+      function validRaider(d) {
+        return d.keys().hasOnly(['name', 'tz', 'cls', 'role', 'a', 'u', 'uid'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+          && d.tz is string && d.tz.size() <= 48
+          && d.cls is string && d.cls.size() <= 3
+          && d.role is int && d.role >= 0 && d.role <= 3
+          && d.a is string && d.a.size() == 336 && d.a.matches('^[012]+$')
+          && d.u is int;
+      }
+
+      match /raiders/{rid} {
+        allow read: if true;
+        // Your own row is keyed by your sign-in id; rows a planner's creator adds by hand start with "h_".
+        allow create: if signedIn()
+          && exists(/databases/$(database)/documents/guilds/$(gid))
+          && validRaider(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && (rid == request.auth.uid || (rid.matches('^h_[A-Za-z0-9]{6,24}$') && isOwner()));
+        allow update: if signedIn()
+          && validRaider(request.resource.data)
+          && request.resource.data.uid == resource.data.uid
+          && (resource.data.uid == request.auth.uid || isOwner());
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isOwner());
+      }
+    }
+  }
+}

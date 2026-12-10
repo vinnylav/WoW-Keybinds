@@ -13,6 +13,10 @@ Everything is saved in your own browser (localStorage). Use **Export JSON** to b
 
 Icons: WoW Forever spells get their icon automatically (`data/forever-icons.js`, names matched from classic spell data). Otherwise type a Wowhead icon name (for example `spell_holy_avenginewrath`), paste an image URL, or drop/paste a screenshot crop.
 
+## Raid Night Planner
+
+`raid/` holds a second tool on the same site: a shared weekly availability planner for raid teams, with every raider entering times in their own timezone. See [`raid/README.md`](raid/README.md).
+
 ## Hosting
 
 It is a single `index.html` with no build step. GitHub Pages serves it from the `main` branch root.
